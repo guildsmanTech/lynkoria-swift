@@ -1,0 +1,48 @@
+# XcodeGen spec for the SwiftUI example: `brew install xcodegen && xcodegen generate`, then open
+# LynkoriaExample.xcodeproj. The generated project is not committed.
+name: LynkoriaExample
+options:
+  bundleIdPrefix: com.lynkoria.example
+  deploymentTarget:
+    iOS: '17.0'
+packages:
+  Lynkoria:
+    path: ../..
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    DEVELOPMENT_TEAM: '' # set yours to run on a device
+    # Incoming calls through PushKit and CallKit need a paid Apple team with the Push
+    # Notifications capability. Build with LYNKORIA_PUSH=YES CODE_SIGN_ENTITLEMENTS=App/Push.entitlements
+    # and your DEVELOPMENT_TEAM and PRODUCT_BUNDLE_IDENTIFIER (see README).
+    LYNKORIA_PUSH: 'NO'
+targets:
+  LynkoriaExample:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: Lynkoria
+        product: Lynkoria
+      - package: Lynkoria
+        product: LynkoriaCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Lynkoria
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Where the demo backend runs; localhost reaches the Mac from the simulator. On a device use
+        # the Mac's LAN address (or change it on the sign-in screen).
+        LynkoriaBackendURL: http://localhost:3100
+        LynkoriaPush: $(LYNKORIA_PUSH)
+        NSMicrophoneUsageDescription: Lynkoria uses the microphone for calls.
+        NSCameraUsageDescription: Lynkoria uses the camera for video calls.
+        # Keeps the call's audio running in the background (the iOS counterpart of Android's
+        # foreground service). voip is needed for PushKit incoming calls with LynkoriaCallKit, and
+        # remote-notification for the regular APNs push that cancels a ringing call.
+        UIBackgroundModes: [audio, voip, remote-notification]
+        # The local demo backend and API are plain http.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true

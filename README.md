@@ -11,8 +11,10 @@ backend, which uses [`@lynkoria/server`](https://www.npmjs.com/package/@lynkoria
 [Lynkoria Console](https://console.lynkoria.com). [Getting started](https://lynkoria.com/docs/getting-started/)
 walks through the setup; native apps send no browser origin, so no allowed origin is needed.
 
-> **Status:** preview, not released yet. It will be distributed through a public SwiftPM mirror of this directory.
-> The API matches the Android SDK. The package and the example build with Xcode 27.2 and were tested on the iOS 27.2
+**Published package.** SwiftPM 0.1.0 is available from the
+[public Lynkoria Swift repository](https://github.com/guildsmanTech/lynkoria-swift/tree/0.1.0).
+
+> **Runtime status:** preview. The package and example build with Xcode 27.2 and were tested on the iOS 27.2
 > simulator with browser, Android and React Native users (messages, presence, calls, video), and on an iPhone 15 Pro
 > Max (iOS 27.2.1): camera, flip, mute, Bluetooth and in-app screen share. CallKit with a VoIP push is still to verify
 > on a device: see

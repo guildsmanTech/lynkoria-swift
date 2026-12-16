@@ -58,7 +58,9 @@ public actor LynkoriaClient {
     private var heartbeatTask: Task<Void, Never>?
     private var reconnectTask: Task<Void, Never>?
     private var pumpTask: Task<Void, Never>?
+    private var presenceIdle = false
     private var presenceSubs = Set<String>()
+    private var presenceLatest = [String: Presence]()
     private let decoder = JSONDecoder()
 
     private let stateOut = Broadcaster<ConnectionState>()
@@ -95,7 +97,7 @@ public actor LynkoriaClient {
             guard let client = owner.client else { throw LynkoriaError.unavailable("The client was released") }
             return try await client.send(
                 q.conversationId, text: q.text, attachmentIds: q.attachmentIds, parentMessageId: q.parentMessageId,
-                clientMessageId: q.clientMessageId, mentions: q.mentions
+                clientMessageId: q.clientMessageId, mentions: q.mentions, gif: q.gif
             )
         }
         owner.client = self
@@ -238,7 +240,7 @@ public actor LynkoriaClient {
             let interval = heartbeat
             heartbeatTask = Task { [weak self] in
                 while !Task.isCancelled {
-                    await self?.socket?.emit("presence:heartbeat")
+                    await self?.sendPresenceHeartbeat()
                     try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
                 }
             }
@@ -261,7 +263,11 @@ public actor LynkoriaClient {
                  "reaction:added", "reaction:removed":
                 if let e = try? decoder.decode(ConversationEvent.self, from: data) { await onConversationEvent(e) }
             case "presence:changed":
-                if let p = try? decoder.decode(Presence.self, from: data) { presenceOut.yield(p) }
+                if let p = try? decoder.decode(Presence.self, from: data), presenceSubs.contains(p.userId) {
+                    if let revision = p.revision, let latest = presenceLatest[p.userId]?.revision, revision <= latest { return }
+                    presenceLatest[p.userId] = p
+                    presenceOut.yield(p)
+                }
             case "typing:start", "typing:stop":
                 struct T: Decodable { let conversationId: String; let userId: String }
                 if let t = try? decoder.decode(T.self, from: data) {
@@ -375,6 +381,37 @@ public actor LynkoriaClient {
         return page
     }
 
+    private func encryptionPath(_ id: String) -> String { "/v1/conversations/\(enc(id))/encryption" }
+
+    public func syncEncryption(_ id: String, deviceId: String, keyPackage: String, after: Int) async throws -> EncryptedSync {
+        try await request("POST", encryptionPath(id), body: [
+            "action": "sync", "deviceId": deviceId, "keyPackage": keyPackage, "after": after
+        ], as: EncryptedSync.self)!
+    }
+
+    public func appendEncrypted(_ id: String, event: EncryptedEnvelope) async throws {
+        let wire: [String: Any] = [
+            "id": event.id, "deviceId": event.deviceId, "sequence": event.sequence,
+            "roster": event.roster, "commit": event.commit, "ciphertext": event.ciphertext,
+            "welcome": event.welcome as Any? ?? NSNull()
+        ]
+        _ = try await request("POST", encryptionPath(id), body: ["action": "append", "event": wire], as: Empty.self)
+    }
+
+    public func revokeEncryptionDevice(_ id: String, deviceId: String) async throws {
+        _ = try await request("POST", encryptionPath(id), body: ["action": "revoke", "deviceId": deviceId], as: Empty.self)
+    }
+
+    public func encryptedUpload(_ id: String, size: Int, checksum: String, backup: Bool = false) async throws -> EncryptedObject {
+        try await request("POST", encryptionPath(id), body: [
+            "action": "upload", "size": size, "checksum": checksum, "backup": backup
+        ], as: EncryptedObject.self)!
+    }
+
+    public func encryptedDownload(_ id: String, objectId: String) async throws -> EncryptedObject {
+        try await request("POST", encryptionPath(id), body: ["action": "download", "id": objectId], as: EncryptedObject.self)!
+    }
+
     public func message(_ messageId: String) async throws -> Message {
         try await request("GET", "/v1/messages/\(enc(messageId))", as: Message.self)!
     }
@@ -435,10 +472,15 @@ public actor LynkoriaClient {
         attachmentIds: [String] = [],
         parentMessageId: String? = nil,
         clientMessageId: String = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
-        mentions: [String] = []
+        mentions: [String] = [],
+        gif: GifReference? = nil
     ) async throws -> Message {
         var body: [String: Any] = ["clientMessageId": clientMessageId, "text": text, "attachmentIds": attachmentIds]
         if let parentMessageId { body["parentMessageId"] = parentMessageId }
+        if let gif {
+            guard gif.isSupported else { throw GifServiceError.configuration }
+            body["gif"] = ["slug": gif.slug, "provider": gif.provider, "version": gif.version]
+        }
         if !mentions.isEmpty { body["mentions"] = mentions }
         if state == .connected {
             do {
@@ -502,15 +544,33 @@ public actor LynkoriaClient {
     /// `presenceEvents()`, as it does again after every reconnect, so consumers stay current.
     public func subscribePresence(_ userIds: [String]) async throws -> [Presence] {
         presenceSubs.formUnion(userIds)
+        let before = presenceLatest
         let data = try await ack("presence:subscribe", ["userIds": userIds])
         let current = try decoder.decode([Presence].self, from: JSONSerialization.data(withJSONObject: data ?? []))
-        current.forEach(presenceOut.yield)
-        return current
+        return current.compactMap { presence in
+            let id = presence.userId
+            guard presenceSubs.contains(id) else { return nil }
+            if let latest = presenceLatest[id], latest != before[id] { return latest }
+            presenceOut.yield(presence)
+            return presence
+        }
     }
 
     public func unsubscribePresence(_ userIds: [String]) {
         presenceSubs.subtract(userIds)
+        for id in userIds { presenceLatest.removeValue(forKey: id) }
         socket?.emit("presence:unsubscribe", ["userIds": userIds])
+    }
+
+    private func sendPresenceHeartbeat() {
+        socket?.emit("presence:heartbeat", ["idle": presenceIdle])
+    }
+
+    /// Report inactivity for this device. Other active devices keep the account online.
+    public func setIdle(_ idle: Bool) {
+        guard presenceIdle != idle else { return }
+        presenceIdle = idle
+        if state == .connected { sendPresenceHeartbeat() }
     }
 
     /// available | away | dnd | busy | invisible

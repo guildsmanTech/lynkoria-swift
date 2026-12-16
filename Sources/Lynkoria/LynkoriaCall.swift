@@ -113,7 +113,7 @@ public final class LynkoriaCall: NSObject, ObservableObject {
         tracksChanged()
     }
 
-    /// In-app screen share. System-wide sharing needs a Broadcast Upload Extension (ReplayKit); see docs/ios-sdk.md.
+    /// ScreenCaptureKit on supported iOS 27 devices, ReplayKit otherwise. See docs/ios-sdk.md.
     public func setScreenShareEnabled(_ enabled: Bool) async throws {
         try await room.localParticipant.setScreenShare(enabled: enabled)
         tracksChanged()
@@ -157,6 +157,28 @@ public final class LynkoriaCall: NSObject, ObservableObject {
         } catch {
             throw LynkoriaError(code: ErrorCodes.forbidden, message: "Could not send call data: \(error.localizedDescription)")
         }
+    }
+
+    // MARK: Device audio
+
+    /// LiveKit Swift 2.19 routes app audio through the shared microphone mixer.
+    public var canShareDeviceAudio: Bool { false }
+
+    /// Observe trackRevision for mute, subscription and publication changes.
+    public func deviceAudio(for identity: String) -> RemoteTrackPublication? {
+        participant(identity)?.trackPublications.values.first { $0.source == .screenShareAudio } as? RemoteTrackPublication
+    }
+
+    public func setDeviceAudioSubscribed(_ subscribed: Bool, for identity: String) async throws {
+        try await deviceAudio(for: identity)?.set(subscribed: subscribed)
+    }
+
+    /// Applies to the current subscription. One is unity gain.
+    public func setDeviceAudioVolume(_ volume: Double, for identity: String) throws {
+        guard (0.0...1.0).contains(volume) else {
+            throw LynkoriaError(code: ErrorCodes.badRequest, message: "Volume must be between 0 and 1")
+        }
+        (deviceAudio(for: identity)?.track as? RemoteAudioTrack)?.volume = volume
     }
 
     // MARK: Video

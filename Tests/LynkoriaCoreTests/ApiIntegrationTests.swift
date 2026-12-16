@@ -35,6 +35,25 @@ final class ApiIntegrationTests: XCTestCase {
         }
     }
 
+    func testEncryptedTransport() async throws {
+        try XCTSkipIf(env["LYNKORIA_IT_BASE_URL"] == nil || env["LYNKORIA_IT_SERVICE_KEY"] == nil, "LYNKORIA_IT_* not set")
+        let conv = try await backend("POST", "/v1/conversations", [
+            "type": "group", "memberIds": ["sa", "sb"],
+            "metadata": ["messagePolicy": "opaque-v1", "encryptionDelivery": "mls-v1"]
+        ])["id"] as! String
+        let a = client("sa"), b = client("sb")
+        let device = UUID().uuidString.lowercased(), peer = UUID().uuidString.lowercased()
+        let bytes = String(repeating: "A", count: 48), other = String(repeating: "B", count: 48)
+        _ = try await a.syncEncryption(conv, deviceId: device, keyPackage: bytes, after: 0)
+        _ = try await b.syncEncryption(conv, deviceId: peer, keyPackage: other, after: 0)
+        let ref = UUID().uuidString.lowercased()
+        try await a.appendEncrypted(conv, event: EncryptedEnvelope(id: ref, deviceId: device, sequence: 1,
+            roster: [device, peer], commit: bytes, welcome: nil, ciphertext: bytes))
+        let page = try await b.syncEncryption(conv, deviceId: peer, keyPackage: other, after: 0)
+        XCTAssertEqual(page.events.first?.id, ref)
+        try await a.revokeEncryptionDevice(conv, deviceId: device)
+    }
+
     private func waitConnected(_ c: LynkoriaClient) async throws {
         for _ in 0..<100 {
             if await c.connectionState == .connected { return }
@@ -45,6 +64,25 @@ final class ApiIntegrationTests: XCTestCase {
     }
 
     /// REST paths and gap recovery: runs on every platform, including Linux CI.
+    func testGifReferenceAndFallbackRoundTrip() async throws {
+        try XCTSkipIf(env["LYNKORIA_IT_BASE_URL"] == nil || env["LYNKORIA_IT_SERVICE_KEY"] == nil ||
+                      env["LYNKORIA_IT_GIFS"] != "1", "Requires GIF-enabled integration environment")
+        let conv = try await backend("POST", "/v1/conversations", [
+            "type": "group", "memberIds": ["gif-sa", "gif-sb"]
+        ])["id"] as! String
+        let sender = client("gif-sa"), reader = client("gif-sb")
+        let gif = GifReference(slug: "hello-hi-662")
+        let nonce = UUID().uuidString
+        let sent = try await sender.send(conv, text: "", clientMessageId: nonce, gif: gif)
+        let retry = try await sender.send(conv, text: "", clientMessageId: nonce, gif: gif)
+        let page = try await reader.history(conv)
+        XCTAssertEqual(sent.id, retry.id)
+        XCTAssertEqual(sent.body, "Sent a GIF")
+        XCTAssertEqual(page.items.first?.message.gif, gif)
+        await sender.close()
+        await reader.close()
+    }
+
     func testRestMessagingIdempotencyAndResync() async throws {
         try XCTSkipIf(env["LYNKORIA_IT_BASE_URL"] == nil || env["LYNKORIA_IT_SERVICE_KEY"] == nil, "LYNKORIA_IT_* not set")
         let suffix = String(UUID().uuidString.prefix(6))
@@ -208,6 +246,18 @@ extension ApiIntegrationTests {
         XCTAssertEqual(seen.last, "dnd", "manual status delivered: \(seen)")
         let fetched = try await a.presence(of: bo)
         XCTAssertEqual(fetched.status, "dnd")
+        XCTAssertNil(fetched.preferredStatus)
+        let own = try await b.presence(of: bo)
+        XCTAssertEqual(own.preferredStatus, "dnd")
+        XCTAssertEqual(own.effectiveStatus, "dnd")
+        await b.setIdle(true)
+        try await b.setStatus("invisible")
+        let invisible = try await a.presence(of: bo)
+        XCTAssertEqual(invisible.effectiveStatus, "offline")
+        XCTAssertNil(invisible.lastSeenAt)
+        let saved = try await b.presence(of: bo)
+        XCTAssertEqual(saved.preferredStatus, "invisible")
+        XCTAssertEqual(saved.connected, true)
         await a.close(); await b.close()
     }
 }

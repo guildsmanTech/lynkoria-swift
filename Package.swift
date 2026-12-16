@@ -11,7 +11,7 @@ var products: [Product] = [.library(name: "LynkoriaCore", targets: ["LynkoriaCor
 var dependencies: [Package.Dependency] = []
 var targets: [Target] = [
     .target(name: "LynkoriaCore"),
-    .testTarget(name: "LynkoriaCoreTests", dependencies: ["LynkoriaCore"]),
+    .testTarget(name: "LynkoriaCoreTests", dependencies: ["LynkoriaCore"], resources: [.copy("Fixtures")]),
 ]
 
 if !coreOnly {

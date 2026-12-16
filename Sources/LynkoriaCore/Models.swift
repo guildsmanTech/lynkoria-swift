@@ -42,6 +42,7 @@ public struct Message: Codable, Sendable, Equatable {
     public let thread: ThreadSummary?
     public let pinnedAt: String?
     public let pinnedBy: String?
+    public let gif: GifReference?
 }
 
 /// `type`: message.created | message.updated | message.deleted | message.pinned | message.unpinned |
@@ -102,6 +103,12 @@ public struct Presence: Codable, Sendable, Equatable {
     public let userId: String
     public let status: String
     public let lastSeenAt: String?
+    public let inCall: Bool?
+    public let effectiveStatus: String?
+    public let revision: Int64?
+    public let activity: String?
+    public let preferredStatus: String?
+    public let connected: Bool?
 }
 
 /// Any JSON value, for payloads whose shape your product defines (call signal `data`).
@@ -268,4 +275,39 @@ public struct JoinCredentials: Codable, Sendable {
         self.url = url
         self.token = token
     }
+}
+
+/// Transport models for an external MLS engine. Ciphertext is opaque to this SDK.
+public struct EncryptionDevice: Decodable, Sendable {
+    public let id, userId, keyPackage: String
+    public let revoked: Bool
+}
+
+public struct EncryptedEnvelope: Decodable, Sendable {
+    public let id, deviceId: String
+    public let sequence: Int
+    public let roster: [String]
+    public let commit, ciphertext: String
+    public let welcome: String?
+
+    public init(id: String, deviceId: String, sequence: Int, roster: [String], commit: String, welcome: String?, ciphertext: String) {
+        self.id = id
+        self.deviceId = deviceId
+        self.sequence = sequence
+        self.roster = roster
+        self.commit = commit
+        self.welcome = welcome
+        self.ciphertext = ciphertext
+    }
+}
+
+public struct EncryptedSync: Decodable, Sendable {
+    public let members: [String]
+    public let devices: [EncryptionDevice]
+    public let events: [EncryptedEnvelope]
+    public let more: Bool
+}
+
+public struct EncryptedObject: Decodable, Sendable {
+    public let id, url: String
 }

@@ -1,5 +1,11 @@
 # Lynkoria Swift SDK
 
+[API reference](https://lynkoria.com/docs/sdk-reference/ios/) · [Release compatibility](https://lynkoria.com/docs/install/#match-the-guide-to-your-release) · [Speaker highlighting](https://lynkoria.com/docs/active-speakers/)
+
+[Device audio preview](https://lynkoria.com/docs/native-media/#device-audio-preview) covers receiving shared audio. Native publishing is unavailable.
+
+See [GIF messaging](https://lynkoria.com/docs/gif-messaging) for direct-client KLIPY setup, availability and the message format.
+
 Native Swift SDK for Lynkoria on iOS and macOS: messaging, presence, typing, calls, livestreams, CallKit,
 PushKit and screen share. Your app never holds a service key: it gets short-lived tokens from **your**
 backend, which uses [`@lynkoria/server`](https://www.npmjs.com/package/@lynkoria/server).
@@ -31,6 +37,8 @@ Requirements: iOS 15+, macOS 12+, Swift 6.0 tools (Xcode 16 or later). `Lynkoria
 Tested with Xcode 27.2 and Swift 6.4.2 on iOS 27.2; the minimum stays iOS 15.
 
 ## Install
+
+See the [Swift SDK releases](https://github.com/guildsmanTech/lynkoria-swift/releases) for version-specific APIs, compatibility and upgrades.
 
 ```swift
 .package(url: "https://github.com/guildsmanTech/lynkoria-swift.git", from: "0.1.0")
@@ -77,3 +85,17 @@ iOS simulator against the Next.js example and talks to the web, Android and Reac
 ## License
 
 [Apache-2.0](./LICENSE)
+
+## Hosted encryption transport
+
+The core client exposes `syncEncryption`, `appendEncrypted`, `revokeEncryptionDevice`, `encryptedUpload` and `encryptedDownload` for the hosted MLS endpoint. Use the same tenant and stable session device ID across token refreshes. Upload and download return short-lived object leases.
+
+These methods transport opaque bytes. They do not generate key packages, verify identities, maintain an MLS state, encrypt files or decrypt history. Keep hosted conversations unavailable on native clients until a compatible secure native provider and interoperability tests are in place. Never send a plaintext fallback. See [messaging](../../docs/messaging.md).
+
+### Attachment interoperability
+
+`EncryptedMedia.seal` and `EncryptedMedia.open` implement the browser v1 whole-file format using the system AES-GCM provider (CryptoKit on Apple systems). Provide the exact UTF-8 room path, up to 20 MiB of data and, for opening, the authenticated plaintext byte count. Ciphertext includes the trailing 16-byte tag. Use standard base64 for the 32-byte key and 12-byte IV inside the protected payload. Never send key material to the storage or delivery API. These low-level helpers require a verified MLS provider to protect file metadata before they can be used for messaging.
+
+## Account presence
+
+Read `effectiveStatus` for display and `preferredStatus` for the signed-in account. Save a choice with `setStatus` and report device inactivity with `setIdle`. [Presence integration](https://lynkoria.com/docs/presence/).

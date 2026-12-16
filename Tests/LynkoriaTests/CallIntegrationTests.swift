@@ -56,6 +56,9 @@ final class CallIntegrationTests: XCTestCase {
         XCTAssertEqual(parseIdentity(boIdentity).userId, "bo-\(suffix)")
         XCTAssertNotNil(ana.participant(boIdentity))
         XCTAssertNil(ana.videoTrack(for: boIdentity), "nothing is published")
+        XCTAssertFalse(ana.canShareDeviceAudio)
+        XCTAssertNil(ana.deviceAudio(for: boIdentity))
+        XCTAssertThrowsError(try ana.setDeviceAudioVolume(.nan, for: boIdentity))
         XCTAssertNil(ana.cameraPosition, "the camera is off")
         try await ana.switchCamera() // a no-op while the camera is off
 

@@ -29,6 +29,7 @@ public struct QueuedMessage: Codable, Sendable, Equatable {
     public let queuedAt: Date
     public internal(set) var retryAt: Date?
     public internal(set) var lastError: OutboxError?
+    public internal(set) var gif: GifReference?
 }
 
 /// A queued message that Lynkoria accepted, with the stored message.
@@ -151,7 +152,8 @@ public actor LynkoriaOutbox {
         attachmentIds: [String] = [],
         parentMessageId: String? = nil,
         mentions: [String] = [],
-        clientMessageId: String = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        clientMessageId: String = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
+        gif: GifReference? = nil
     ) async throws -> QueuedMessage {
         await ready()
         if let existing = items.first(where: { $0.clientMessageId == clientMessageId }) { return existing }
@@ -161,7 +163,7 @@ public actor LynkoriaOutbox {
         let item = QueuedMessage(
             clientMessageId: clientMessageId, conversationId: conversationId, text: text, attachmentIds: attachmentIds,
             parentMessageId: parentMessageId, mentions: mentions, status: .pending, attempts: 0, queuedAt: clock(),
-            retryAt: nil, lastError: nil
+            retryAt: nil, lastError: nil, gif: gif
         )
         apply(items + [item])
         do { try await persist(items) } catch {

@@ -3,6 +3,17 @@ import XCTest
 @testable import LynkoriaCore
 
 final class CoreTests: XCTestCase {
+    func testEncryptedSync() throws {
+        let page = try JSONDecoder().decode(EncryptedSync.self, from: Data(#"{"members":["a","b"],"devices":[],"events":[{"id":"ref","deviceId":"dev","sequence":2,"roster":["dev","peer"],"commit":"commit","welcome":null,"ciphertext":"ciphertext"}],"more":false}"#.utf8))
+        XCTAssertNil(page.events.first?.welcome)
+        XCTAssertEqual(page.events.first?.sequence, 2)
+    }
+
+    func testCallActivity() throws {
+        let data = Data(#"{"userId":"ana","status":"dnd","inCall":true}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(Presence.self, from: data).inCall, true)
+    }
+
     private func jwt(exp: Int) -> String {
         func b64(_ s: String) -> String {
             Data(s.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")

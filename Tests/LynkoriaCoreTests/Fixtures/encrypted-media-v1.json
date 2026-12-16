@@ -1,0 +1,7 @@
+{
+  "path": "/v1/conversations/2e000000-0000-4000-8000-000000000001/encryption",
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "iv": "UFFSU1RVVldYWVpb",
+  "plain": "THlua29yaWEg8J+Ome+4jwB0ZXN0IGZpeHR1cmU=",
+  "ciphertext": "3l5YH4si0Id8RqLrVA47WuNbmJhWUfxLXP2VqZWXAbBg2BXqweQLEo7n1gjI"
+}
